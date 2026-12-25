@@ -5,17 +5,18 @@ using UnityEngine.InputSystem;
 public class PlayerController : MonoBehaviour
 {
     [Header("Movement")]
-    [SerializeField] private float startSpeed = 10f;
-    [SerializeField] private float maxSpeed = 24f;
+    [SerializeField] private float startSpeed = 11f;
+    [SerializeField] private float maxSpeed = 26f;
     [SerializeField] private float speedIncreaseRate = 0.25f;
     [SerializeField] private float laneDistance = 2.5f;
-    [SerializeField] private float laneChangeSpeed = 12f;
+    [SerializeField] private float laneChangeSpeed = 13f;
 
     [Header("Jump & Slide")]
-    [SerializeField] private float jumpForce = 12f;
-    [SerializeField] private float gravity = -32f;
-    [SerializeField] private float slideDuration = 0.75f;
+    [SerializeField] private float jumpForce = 12.5f;
+    [SerializeField] private float gravity = -34f;
+    [SerializeField] private float slideDuration = 0.72f;
     [SerializeField] private Transform visualRoot;
+    [SerializeField] private PlayerAnimator playerAnimator;
 
     [Header("Touch Input")]
     [SerializeField] private float minSwipeDistance = 50f;
@@ -50,11 +51,26 @@ public class PlayerController : MonoBehaviour
         }
 
         currentSpeed = startSpeed;
+        minSwipeDistance = PlayerPrefs.GetFloat("Metro_SwipeSensitivity", 50f);
+    }
+
+    public void SetSwipeSensitivity(float minDistance)
+    {
+        minSwipeDistance = Mathf.Clamp(minDistance, 25f, 95f);
     }
 
     private void Update()
     {
-        if (GameManager.Instance == null || !GameManager.Instance.IsPlaying)
+        bool isPlaying = GameManager.Instance != null && GameManager.Instance.IsPlaying && !GameManager.Instance.IsPaused;
+
+        if (playerAnimator != null)
+        {
+            float speedRatio = Mathf.InverseLerp(startSpeed, maxSpeed, currentSpeed);
+            bool hasShield = GameManager.Instance != null && GameManager.Instance.IsShieldActive;
+            playerAnimator.UpdateAnimation(isPlaying, controller.isGrounded, isSliding, speedRatio, hasShield);
+        }
+
+        if (!isPlaying)
             return;
 
         HandleProgressiveSpeed();
@@ -143,20 +159,25 @@ public class PlayerController : MonoBehaviour
             StopSlide();
 
         verticalVelocity = jumpForce;
+        AudioManager.Instance?.PlayJump();
     }
 
     private void TrySlide()
     {
         if (!controller.isGrounded)
         {
-            // Fast-fall when swiping down mid-air
             verticalVelocity = -22f;
         }
 
         if (!isSliding)
+        {
             StartSlide();
+            AudioManager.Instance?.PlaySlide();
+        }
         else
+        {
             slideTimer = slideDuration;
+        }
     }
 
     private void StartSlide()
@@ -221,7 +242,7 @@ public class PlayerController : MonoBehaviour
     {
         if (hit.gameObject.CompareTag("Obstacle"))
         {
-            GameManager.Instance?.TriggerGameOver();
+            HandleObstacleHit(hit.gameObject);
         }
     }
 
@@ -230,11 +251,38 @@ public class PlayerController : MonoBehaviour
         if (other.CompareTag("Coin"))
         {
             GameManager.Instance?.AddCoin();
+            AudioManager.Instance?.PlayCoin();
             other.gameObject.SetActive(false);
         }
         else if (other.CompareTag("Obstacle"))
         {
-            GameManager.Instance?.TriggerGameOver();
+            HandleObstacleHit(other.gameObject);
         }
+        else
+        {
+            PowerUp pu = other.GetComponent<PowerUp>();
+            if (pu != null)
+            {
+                GameManager.Instance?.ActivatePowerUp(pu.Type);
+                AudioManager.Instance?.PlayPowerUp();
+                other.gameObject.SetActive(false);
+            }
+        }
+    }
+
+    private void HandleObstacleHit(GameObject obstacle)
+    {
+        if (GameManager.Instance == null || !GameManager.Instance.IsPlaying)
+            return;
+
+        if (GameManager.Instance.TryConsumeShield())
+        {
+            AudioManager.Instance?.PlayCrash();
+            obstacle.SetActive(false);
+            return;
+        }
+
+        AudioManager.Instance?.PlayCrash();
+        GameManager.Instance.TriggerGameOver();
     }
 }

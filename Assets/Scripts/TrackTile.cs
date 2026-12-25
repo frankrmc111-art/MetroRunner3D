@@ -5,25 +5,35 @@ public class TrackTile : MonoBehaviour
 {
     [SerializeField] private float tileLength = 30f;
 
-    private readonly List<GameObject> coins = new List<GameObject>();
+    private readonly List<CoinSpin> coins = new List<CoinSpin>();
+    private readonly List<PowerUp> powerUps = new List<PowerUp>();
+    private readonly List<GameObject> obstacles = new List<GameObject>();
 
     public float TileLength => tileLength;
     public int PrefabIndex { get; set; }
 
     private void Awake()
     {
-        CacheCoins(transform);
+        CacheItems(transform);
     }
 
-    private void CacheCoins(Transform parent)
+    private void CacheItems(Transform parent)
     {
         foreach (Transform child in parent)
         {
-            if (child.CompareTag("Coin"))
-                coins.Add(child.gameObject);
+            CoinSpin coin = child.GetComponent<CoinSpin>();
+            if (coin != null)
+                coins.Add(coin);
+
+            PowerUp pu = child.GetComponent<PowerUp>();
+            if (pu != null)
+                powerUps.Add(pu);
+
+            if (child.CompareTag("Obstacle"))
+                obstacles.Add(child.gameObject);
 
             if (child.childCount > 0)
-                CacheCoins(child);
+                CacheItems(child);
         }
     }
 
@@ -32,7 +42,19 @@ public class TrackTile : MonoBehaviour
         for (int i = 0; i < coins.Count; i++)
         {
             if (coins[i] != null)
-                coins[i].SetActive(true);
+                coins[i].ResetCoin();
+        }
+
+        for (int i = 0; i < powerUps.Count; i++)
+        {
+            if (powerUps[i] != null)
+                powerUps[i].ResetPowerUp();
+        }
+
+        for (int i = 0; i < obstacles.Count; i++)
+        {
+            if (obstacles[i] != null)
+                obstacles[i].SetActive(true);
         }
     }
 }
